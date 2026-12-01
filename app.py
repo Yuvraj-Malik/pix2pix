@@ -185,10 +185,13 @@ def pick_nifti_slice(ct_vol, mask_vol=None, requested=None):
     if mask_vol is not None and mask_vol.shape[2] == z_count and mask_vol.max() > 0:
         areas = (mask_vol > 0).reshape(-1, z_count).sum(axis=0)
         return int(np.argmax(areas)), 'largest ground-truth bleed'
-    batch = np.stack([preprocess_ct_image(window_slice_to_pil(ct_vol[:, :, z])) for z in range(z_count)])
+    areas = np.zeros(z_count, dtype=np.int64)
     with torch.no_grad():
-        probs = netG(torch.from_numpy(batch).unsqueeze(1).to(device)).cpu().numpy()
-    areas = (probs > 0.5).reshape(z_count, -1).sum(axis=1)
+        for start in range(0, z_count, 4):  # small chunks keep memory low on free hosting tiers
+            zs = range(start, min(start + 4, z_count))
+            batch = np.stack([preprocess_ct_image(window_slice_to_pil(ct_vol[:, :, z])) for z in zs])
+            probs = netG(torch.from_numpy(batch).unsqueeze(1).to(device)).cpu().numpy()
+            areas[start:start + len(batch)] = (probs > 0.5).reshape(len(batch), -1).sum(axis=1)
     return int(np.argmax(areas)), 'largest predicted bleed'
 
 # ==========================================
