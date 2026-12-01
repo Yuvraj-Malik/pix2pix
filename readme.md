@@ -60,19 +60,55 @@ After 100 epochs of training on an NVIDIA CUDA environment, the model was frozen
 
 ## 🚀 What's Next (Future Roadmap)
 
-- [ ] **Web Application Integration:** Hooking up the model to a Node.js backend and building a clean, responsive frontend using React and Tailwind CSS. The goal is to let users just drag and drop a CT scan and see the segmented results instantly in the browser.
-- [ ] **Bleed Volume Calculation:** Adding a simple post-processing script to count the highlighted pixels and estimate the actual volume of the hemorrhage in milliliters.
+- [x] **Web Application Integration:** Flask + PyTorch inference API with a React frontend — drag and drop a CT slice and see the segmentation instantly.
+- [x] **Bleed Volume Calculation:** Adding a simple post-processing script to count the highlighted pixels and estimate the actual volume of the hemorrhage in milliliters.
 - [ ] **Full 3D Support:** Right now, the model looks at flat 2D slices. The next major step is upgrading the architecture to process full 3D brain scans all at once for better context.
 
 ---
 
 ## 🚀 Quick Start / How to Run
 
-1. **Clone the repo:**
-   ```bash
-   git clone https://github.com/Yuvraj-Malik/pix2pix
-   cd pix2pix
-   pip install torch torchvision matplotlib numpy
-   py dataset.py
-   py train.py
-   py evaluate_gan.py
+### 1. Requirements & Setup
+```bash
+git clone https://github.com/Yuvraj-Malik/pix2pix
+cd pix2pix
+pip install torch torchvision matplotlib numpy flask flask-cors pillow opencv-python
+```
+
+### 2. Standalone Model Evaluation & Training
+* To evaluate the trained GAN with test cases and save `Evaluate_pix2pix.png`:
+  ```bash
+  python evaluate_gan.py
+  ```
+* To retrain the GAN:
+  ```bash
+  python train.py
+  ```
+
+### 3. Run the web app locally
+```bash
+# terminal 1 – API (loads generator_weights.pth)
+python app.py                      # http://127.0.0.1:5000
+
+# terminal 2 – UI with hot reload (proxies /api to :5000)
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
+Or build once and let Flask serve everything from one port: `cd frontend && npm run build`, then `python app.py` and open http://127.0.0.1:5000.
+
+### 4. Use real CT samples in the demo
+The sample slices from `create_samples.py` are synthetic phantoms and do not resemble real CT, so the model does not segment them well. Export real CQ500 slices (with their expert masks) instead:
+```bash
+pip install nibabel
+python export_real_samples.py --dataset "PATH/TO/CQ500" --count 4
+```
+This writes `samples/*.png` and `samples/manifest.json`; the UI picks them up automatically.
+
+### 5. Deploy (free) on Hugging Face Spaces
+1. Create a new Space → SDK **Docker** → blank template.
+2. Add this to the top of the Space README front-matter: `app_port: 7860`.
+3. Push this repo to the Space (the weights file needs Git LFS: `git lfs install && git lfs track "*.pth"`).
+4. The `Dockerfile` builds the React UI and serves UI + API with gunicorn. Your live link is `https://huggingface.co/spaces/<user>/<space>`.
+
+Splitting UI and API instead (e.g. UI on Vercel): build the frontend with `VITE_API_URL=https://<your-api-host>` and set `ALLOWED_ORIGINS` on the backend.
+
+> Research demo only — not a medical device.

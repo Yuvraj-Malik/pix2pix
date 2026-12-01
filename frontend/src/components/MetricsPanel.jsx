@@ -1,89 +1,62 @@
-const METRIC_CONTENT = [
-  {
-    key: 'dice',
-    label: 'Dice (F1)',
-    hint: 'Overall mask overlap'
-  },
-  {
-    key: 'iou',
-    label: 'IoU (Jaccard)',
-    hint: 'Intersection consistency'
-  },
-  {
-    key: 'precision',
-    label: 'Precision',
-    hint: 'False-positive control'
-  },
-  {
-    key: 'sensitivity',
-    label: 'Sensitivity',
-    hint: 'Hemorrhage capture rate'
-  },
-  {
-    key: 'specificity',
-    label: 'Specificity',
-    hint: 'Healthy tissue rejection'
-  }
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { BENCHMARK } from '../lib/api';
+
+const ROWS = [
+  ['dice', 'Dice'],
+  ['iou', 'IoU'],
+  ['precision', 'Precision'],
+  ['sensitivity', 'Recall'],
+  ['specificity', 'Specificity'],
 ];
 
-function getMetricBand(key, value) {
-  const thresholds = {
-    dice: [0.7, 0.8],
-    iou: [0.55, 0.65],
-    precision: [0.6, 0.72],
-    sensitivity: [0.78, 0.86],
-    specificity: [0.84, 0.9]
-  };
-
-  const [moderate, strong] = thresholds[key] || [0.5, 0.75];
-  if (value >= strong) return 'strong';
-  if (value >= moderate) return 'moderate';
-  return 'watch';
-}
-
-export default function MetricsPanel({ metrics, isProcessing, analysisMeta }) {
-  const hasMetrics = Boolean(metrics);
+export default function MetricsPanel({ results }) {
+  if (!results) {
+    return (
+      <div className="panel findings placeholder">
+        <p className="muted">Findings and per-slice metrics appear after a run.</p>
+      </div>
+    );
+  }
+  const c = results.clinical;
+  const m = results.metrics;
+  const sliceScored = m.source === 'slice';
 
   return (
-    <section className="card metric-card">
-      <div className="card-title-wrap">
-        <h2 className="card-title">Quantitative Results</h2>
-        <span className="status-tag">Validation summary</span>
+    <div className="findings-grid">
+      <div className={`panel verdict ${c.detected ? 'pos' : 'neg'}`}>
+        {c.detected ? <AlertTriangle size={20} /> : <CheckCircle2 size={20} />}
+        <div>
+          <p className="verdict-title">{c.detected ? 'Hemorrhage detected' : 'No hemorrhage detected'}</p>
+          <p className="muted small">Threshold {c.threshold_used.toFixed(2)} · {results.meta.runtime_ms} ms on {results.meta.device.toUpperCase()}</p>
+        </div>
       </div>
 
-      {isProcessing && !hasMetrics ? (
-        <div className="metric-empty">Computing overlap and detection quality metrics...</div>
-      ) : null}
+      <div className="panel stats">
+        <div><p className="stat-v mono">{c.pixel_count.toLocaleString()}</p><p className="stat-l">Lesion pixels</p></div>
+        <div><p className="stat-v mono">{c.area_percentage.toFixed(2)}%</p><p className="stat-l">Slice area</p></div>
+        <div><p className="stat-v mono">{(c.confidence * 100).toFixed(1)}%</p><p className="stat-l">Mean confidence</p></div>
+        <div><p className="stat-v mono">~{c.estimated_volume_ml.toFixed(2)} mL</p><p className="stat-l">Est. slice volume</p></div>
+      </div>
 
-      {!isProcessing && !hasMetrics ? (
-        <div className="metric-empty">Run segmentation to display Dice, IoU, precision, sensitivity, and specificity.</div>
-      ) : null}
-
-      {hasMetrics ? (
-        <div className="metric-grid">
-          {METRIC_CONTENT.map((item) => (
-            <article key={item.key} className="metric-row">
-              <div>
-                <p className="metric-label">{item.label}</p>
-                <p className="metric-hint">{item.hint}</p>
-              </div>
-              <div className="metric-value-wrap">
-                <p className="metric-value">{metrics[item.key].toFixed(4)}</p>
-                <span className={`metric-band ${getMetricBand(item.key, metrics[item.key])}`}>
-                  {getMetricBand(item.key, metrics[item.key])}
-                </span>
-              </div>
-            </article>
-          ))}
+      <div className="panel metrics">
+        <div className="panel-head">
+          <h3>{sliceScored ? 'This slice vs. ground truth' : 'Model benchmark'}</h3>
+          <span className="muted small">{sliceScored ? 'bar marker = test-set mean' : 'held-out evaluation · add a mask to score this slice'}</span>
         </div>
-      ) : null}
-
-      {analysisMeta ? (
-        <div className="run-meta" aria-label="Most recent run metadata">
-          <p>Runtime: {(analysisMeta.elapsedMs / 1000).toFixed(2)}s</p>
-          <p>Timestamp: {new Date(analysisMeta.runAt).toLocaleTimeString()}</p>
-        </div>
-      ) : null}
-    </section>
+        {ROWS.map(([k, label]) => (
+          <div className="metric-row" key={k}>
+            <span className="metric-l">{label}</span>
+            <div className="bar">
+              <div className="bar-fill" style={{ width: `${Math.max(0, Math.min(1, m[k])) * 100}%` }} />
+              {sliceScored && <div className="bar-mark" style={{ left: `${BENCHMARK[k] * 100}%` }} title={`Benchmark ${BENCHMARK[k]}`} />}
+            </div>
+            <span className="metric-v mono">{m[k].toFixed(3)}</span>
+          </div>
+        ))}
+        {sliceScored && (
+          <p className="muted small mono cm">TP {m.tp} · FP {m.fp} · FN {m.fn} · TN {m.tn.toLocaleString()}</p>
+        )}
+      </div>
+    </div>
   );
 }

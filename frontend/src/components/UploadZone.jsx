@@ -1,122 +1,103 @@
 import { useRef, useState } from 'react';
-import { FileImage, Trash2, UploadCloud } from 'lucide-react';
-
-function formatFileSize(bytes) {
-  if (!bytes) return '0 MB';
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
+import { UploadCloud, X, Play, Loader2, FileCheck2, Plus } from 'lucide-react';
+import { apiUrl } from '../lib/api';
 
 export default function UploadZone({
-  onFileSelect,
-  onClearFile,
-  previewUrl,
-  isProcessing,
-  onAnalyze,
-  selectedFile,
-  uiError
+  samples, selectedSampleId, onSelectSample,
+  onFileSelect, selectedFile, previewUrl, onClear,
+  groundTruthFile, onGroundTruthSelect,
+  threshold, onThresholdChange,
+  onAnalyze, isProcessing, canRun, uiError,
 }) {
-  const [isDragOver, setIsDragOver] = useState(false);
-  const inputRef = useRef(null);
-
-  const openFilePicker = () => {
-    inputRef.current?.click();
-  };
-
-  const onInputChange = (event) => {
-    const file = event.target.files?.[0];
-    onFileSelect(file);
-    event.target.value = '';
-  };
-
-  const onDrop = (event) => {
-    event.preventDefault();
-    setIsDragOver(false);
-    const file = event.dataTransfer.files?.[0];
-    onFileSelect(file);
-  };
+  const [dragOver, setDragOver] = useState(false);
+  const fileRef = useRef(null);
+  const gtRef = useRef(null);
+  const isUpload = selectedFile && !selectedSampleId;
 
   return (
-    <section className="card control-card">
-      <div className="card-title-wrap">
-        <h2 className="card-title">Case Input</h2>
-        <span className="status-tag">Single-slice review</span>
+    <div className="panel input-panel">
+      <div className="panel-head">
+        <h3>Input</h3>
+        <span className="muted mono">PNG / JPG / NIfTI · axial head CT</span>
       </div>
 
-      {!previewUrl ? (
-        <div
-          className={`upload-dropzone ${isDragOver ? 'drag-over' : ''}`}
-          role="button"
-          tabIndex={0}
-          onClick={openFilePicker}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              openFilePicker();
-            }
-          }}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setIsDragOver(true);
-          }}
-          onDragEnter={(event) => {
-            event.preventDefault();
-            setIsDragOver(true);
-          }}
-          onDragLeave={() => setIsDragOver(false)}
-          onDrop={onDrop}
-          aria-label="Upload CT slice"
-        >
-          <UploadCloud className="upload-icon" />
-          <span className="upload-title">Upload CT slice</span>
-          <span className="upload-note">Accepted formats: PNG, JPG. The image is normalized and resized to 256 x 256.</span>
-          <button type="button" className="secondary-button" onClick={openFilePicker}>
-            Select file
+      <p className="label">Sample slices</p>
+      <div className="sample-grid">
+        {samples.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`sample ${selectedSampleId === s.id ? 'active' : ''}`}
+            onClick={() => onSelectSample(s.id)}
+            disabled={isProcessing}
+          >
+            <img src={apiUrl(s.image_url)} alt={s.name} loading="lazy" />
+            <span className="sample-meta">
+              <span className="sample-name">{s.name}</span>
+              <span className={`tag ${s.type === 'negative' ? 'neg' : 'pos'}`}>{s.type === 'negative' ? 'No bleed' : 'ICH'}</span>
+            </span>
           </button>
-          <input
-            ref={inputRef}
-            type="file"
-            className="visually-hidden"
-            accept="image/png, image/jpeg"
-            onChange={onInputChange}
-          />
+        ))}
+        {samples.length === 0 && <p className="muted small">Samples load once the model is online.</p>}
+      </div>
+
+      <p className="label">Or upload your own</p>
+      {isUpload ? (
+        <div className="file-chip">
+          {previewUrl && <img src={previewUrl} alt="" />}
+          <div>
+            <p className="file-name">{selectedFile.name}</p>
+            <p className="muted small mono">{(selectedFile.size / 1024).toFixed(1)} KB</p>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClear} aria-label="Remove file"><X size={16} /></button>
         </div>
       ) : (
-        <div className="upload-preview-wrap">
-          <img src={previewUrl} alt="Uploaded CT slice" className="preview-image" />
-          {selectedFile ? (
-            <div className="file-meta" aria-label="Uploaded file details">
-              <p className="file-name" title={selectedFile.name}>
-                <FileImage size={15} aria-hidden="true" />
-                <span>{selectedFile.name}</span>
-              </p>
-              <p className="file-size">{formatFileSize(selectedFile.size)}</p>
-            </div>
-          ) : null}
+        <div
+          role="button"
+          tabIndex={0}
+          className={`dropzone ${dragOver ? 'over' : ''}`}
+          onClick={() => fileRef.current?.click()}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && fileRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); onFileSelect(e.dataTransfer.files?.[0]); }}
+        >
+          <UploadCloud size={22} />
+          <span><strong>Drop a CT slice</strong> or click to browse</span>
+          <span className="muted small">Brain-windowed (−100 to 200 HU) works best · max 20 MB</span>
+        </div>
+      )}
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,.nii,.gz" hidden onChange={(e) => { onFileSelect(e.target.files?.[0]); e.target.value = ''; }} />
 
-          <div className="action-row">
-            <button
-              onClick={onAnalyze}
-              disabled={isProcessing}
-              className="analyze-button"
-              type="button"
-            >
-              {isProcessing ? 'Running segmentation model...' : 'Generate segmentation'}
+      {isUpload && (
+        <div className="gt-row">
+          {groundTruthFile ? (
+            <span className="gt-chip"><FileCheck2 size={14} /> {groundTruthFile.name}
+              <button type="button" onClick={() => onGroundTruthSelect(null)} aria-label="Remove mask"><X size={12} /></button>
+            </span>
+          ) : (
+            <button type="button" className="link-btn" onClick={() => gtRef.current?.click()}>
+              <Plus size={14} /> Add ground-truth mask to score this slice
             </button>
-
-            <button
-              type="button"
-              className="danger-button"
-              onClick={onClearFile}
-              disabled={isProcessing}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              Clear
-            </button>
-          </div>
+          )}
+          <input ref={gtRef} type="file" accept="image/png,image/jpeg,.nii,.gz" hidden onChange={(e) => { onGroundTruthSelect(e.target.files?.[0] || null); e.target.value = ''; }} />
         </div>
       )}
 
-      {uiError ? <p className="error-text" role="alert">{uiError}</p> : null}
-    </section>
+      <div className="threshold">
+        <div className="threshold-head">
+          <label htmlFor="thr" className="label">Mask threshold</label>
+          <span className="mono">{threshold.toFixed(2)}</span>
+        </div>
+        <input id="thr" type="range" min="0.1" max="0.9" step="0.05" value={threshold} onChange={(e) => onThresholdChange(parseFloat(e.target.value))} />
+        <div className="threshold-scale muted small"><span>More sensitive</span><span>More specific</span></div>
+      </div>
+
+      {uiError && <p className="error" role="alert">{uiError}</p>}
+
+      <button type="button" className="btn-primary" onClick={onAnalyze} disabled={!canRun || isProcessing}>
+        {isProcessing ? <><Loader2 size={16} className="spin" /> Segmenting…</> : <><Play size={16} /> Run segmentation</>}
+      </button>
+    </div>
   );
 }

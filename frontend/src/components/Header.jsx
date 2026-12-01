@@ -1,39 +1,31 @@
-import { Activity, Clock3, ShieldCheck } from 'lucide-react';
+import Github from './GithubIcon';
+import { REPO_URL } from '../lib/api';
 
-function formatRunTime(iso) {
-  if (!iso) {
-    return 'Not run yet';
-  }
-
-  return new Date(iso).toLocaleString();
-}
-
-export default function Header({ analysisMeta, isProcessing }) {
+export default function Header({ backendInfo, checking }) {
+  const online = !!backendInfo;
   return (
-    <header className="hero-header">
-      <div className="hero-left">
-        <p className="eyebrow">Clinical Decision Support Interface</p>
-        <h1>
-          <Activity className="hero-title-icon" aria-hidden="true" />
-          Intracranial Hemorrhage Segmentation Dashboard
-        </h1>
-        <p className="hero-subtitle">
-          Pix2Pix-based CT segmentation with recall-prioritized detection to support emergency radiology triage.
-        </p>
-      </div>
-
-      <div className="hero-right" aria-label="Pipeline highlights">
-        <div className="hero-pill">
-          <Activity size={16} aria-hidden="true" />
-          Status: {isProcessing ? 'Running analysis' : 'Ready'}
-        </div>
-        <div className="hero-pill">
-          <ShieldCheck size={16} aria-hidden="true" />
-          {analysisMeta?.modelName || 'Pix2Pix model loaded'}
-        </div>
-        <div className="hero-pill">
-          <Clock3 size={16} aria-hidden="true" />
-          Last run: {formatRunTime(analysisMeta?.runAt)}
+    <header className="nav">
+      <div className="nav-inner">
+        <a href="#top" className="brand" aria-label="HemoSeg home">
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+            <ellipse cx="16" cy="16" rx="10" ry="12" fill="none" stroke="currentColor" strokeWidth="2" />
+            <ellipse cx="19.5" cy="12.5" rx="3.6" ry="3" fill="var(--bleed)" />
+          </svg>
+          <span>HemoSeg</span>
+        </a>
+        <nav className="nav-links" aria-label="Sections">
+          <a href="#demo">Demo</a>
+          <a href="#method">Method</a>
+          <a href="#results">Results</a>
+        </nav>
+        <div className="nav-right">
+          <span className={`status ${online ? 'ok' : checking ? 'wait' : 'down'}`} title={online ? `Model loaded on ${backendInfo.device}` : 'Backend not reachable'}>
+            <i />
+            {online ? `Model online · ${backendInfo.device.toUpperCase()}` : checking ? 'Connecting…' : 'Model offline'}
+          </span>
+          <a className="icon-btn" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source on GitHub">
+            <Github size={18} />
+          </a>
         </div>
       </div>
     </header>
